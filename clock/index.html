@@ -14,59 +14,227 @@
 <body data-page="clock" data-base="../" data-icon="fa-clock" data-label="Smart Clock" data-node="Clock Node" data-qr="https://esp.nguyenlamblog.workers.dev/clock/" data-qrdesc="Mở dashboard đồng hồ trên điện thoại." style="--acc:#8b5cf6">
 <div class="shell"><aside class="side" id="side"></aside>
 <main class="main">
-<header class="hd"><div><h1>Đồng hồ thông minh</h1><p>Theo dõi giờ, nhiệt độ và cài đặt cảnh báo, báo thức từ xa qua EMQX Broker.</p></div><div class="pill"><span class="dot" id="connDot"></span><span id="connStatus">Đang kết nối...</span></div></header>
+<header class="hd"><div><h1>ESP8266 智慧時鐘</h1><p>透過 EMQX MQTT 遠端查看溫濕度、切換 OLED、設定高溫門檻與鬧鐘。</p></div><div class="pill"><span class="dot" id="connDot"></span><span id="connStatus">Đang kết nối...</span></div></header>
 <div class="card banner" id="ringBanner"><span><i class="fa-solid fa-bell pulse"></i> Báo thức đang reo</span><button class="btn acc" onclick="stopRing()">Tắt chuông</button></div>
 <section class="grid g4">
 <div class="card"><div class="k">Giờ trên thiết bị<i class="fa-solid fa-clock" style="color:#8b5cf6"></i></div><div class="v clk" id="clockVal">--:--:--</div><div class="s" id="dateVal">i40/class01/clock/time</div></div>
-<div class="card"><div class="k">Nhiệt độ DS3231<i class="fa-solid fa-temperature-half" style="color:#f97316"></i></div><div class="v" id="tempVal">-- °C</div><div class="s">i40/class01/clock/temp</div></div>
-<div class="card"><div class="k">Cảnh báo quá nhiệt<span class="dot" id="alertDot"></span></div><div class="v sm ok" id="alertVal" style="margin-top:14px">Bình thường</div><div class="s">Ngưỡng: <span id="limitShow">35</span> °C</div></div>
+<div class="card"><div class="k">溫度 DHT11<i class="fa-solid fa-temperature-half" style="color:#f97316"></i></div><div class="v" id="tempVal">-- °C</div><div class="s">i40/class01/clock/temp</div></div>
+<div class="card"><div class="k">濕度 DHT11<i class="fa-solid fa-droplet" style="color:#0ea5e9"></i></div><div class="v" id="humiVal">-- %</div><div class="s">i40/class01/clock/humi</div></div>
+<div class="card"><div class="k">Cảnh báo quá nhiệt<span class="dot" id="alertDot"></span></div><div class="v sm ok" id="alertVal" style="margin-top:14px">正常</div><div class="s">警報門檻：<span id="limitShow">29.0</span> °C</div></div>
 <div class="card"><div class="k">Trạng thái node<i class="fa-solid fa-bolt pur"></i></div><div class="v sm mu" id="nodeStatusVal" style="margin-top:14px">Ngoại tuyến</div><div class="s">Trực tuyến / ngoại tuyến</div></div>
 </section>
 <section class="card row" style="margin-bottom:16px;flex-wrap:wrap"><div><h2>Màn hình OLED trên thiết bị</h2><small>Chọn thông tin hiển thị trên màn hình đồng hồ</small></div>
-<div style="display:flex;gap:10px"><button class="btn acc" id="btnScrTime" onclick="setScreen('time')"><i class="fa-solid fa-clock"></i>Xem giờ</button><button class="btn" id="btnScrTemp" onclick="setScreen('temp')"><i class="fa-solid fa-temperature-half"></i>Xem nhiệt độ</button></div></section>
+<div style="display:flex;gap:10px"><button class="btn acc" id="btnScrTime" onclick="setScreen('time')"><i class="fa-solid fa-clock"></i>按鈕 1：顯示時間</button><button class="btn" id="btnScrTemp" onclick="setScreen('temp')"><i class="fa-solid fa-temperature-half"></i>按鈕 2：顯示溫濕度</button></div></section>
 <section class="grid g21">
 <div class="card"><div class="ch"><div><h2>Nhiệt độ theo thời gian</h2><p>Vạch đỏ là ngưỡng cảnh báo quá nhiệt</p></div><span class="tag">Trực tiếp</span></div><div class="chart"><canvas id="chart"></canvas></div></div>
-<div class="card"><div class="ch"><div><h2>Ngưỡng quá nhiệt</h2><p>Còi kêu khi nhiệt độ đạt hoặc vượt ngưỡng</p></div><span class="big warn" id="limitBig">35 °C</span></div>
+<div class="card"><div class="ch"><div><h2>高溫警報門檻</h2><p>溫度達到門檻時，ESP8266 會發布警報</p></div><span class="big warn" id="limitBig">29.0 °C</span></div>
 <div id="tG"></div>
-<input type="range" id="limitRange" min="20" max="60" step="0.5" value="35" oninput="$('limitBig').textContent=this.value+' °C'">
+<input type="range" id="limitRange" min="20" max="60" step="0.5" value="29" oninput="$('limitBig').textContent=this.value+' °C'">
 <div class="gl" style="margin:0 0 14px"><span>20 °C</span><span>60 °C</span></div>
 <button class="btn acc" style="width:100%" onclick="saveLimit()"><i class="fa-solid fa-floppy-disk"></i>Lưu ngưỡng</button></div>
 </section>
-<section class="card" style="margin-bottom:16px"><div class="ch"><div><h2>Báo thức</h2><p>Chọn giờ, các ngày lặp lại, bật công tắc rồi bấm Lưu. Cài đặt được lưu trên broker nên thiết bị khởi động lại vẫn nhớ.</p></div><button class="btn" onclick="stopRing()"><i class="fa-solid fa-bell-slash bad"></i>Tắt chuông</button></div><div id="alarms"></div></section>
-<section class="card"><div class="ch"><h2>Nhật ký hoạt động</h2></div><div class="log" id="logBox"><div>[Hệ thống] Sẵn sàng nhận dữ liệu đồng hồ...</div></div></section>
+<section class="card" style="margin-bottom:16px"><div class="ch"><div><h2>鬧鐘控制</h2><p>韌體支援單一每日鬧鐘；設定時間後儲存，再開啟開關。</p></div><button class="btn" onclick="stopRing()"><i class="fa-solid fa-bell-slash bad"></i>Tắt chuông</button></div><div id="alarms"></div></section>
+<section class="card"><div class="ch"><h2>MQTT 活動紀錄</h2></div><div class="log" id="logBox"><div>[Hệ thống] Sẵn sàng nhận dữ liệu đồng hồ...</div></div></section>
 <footer class="foot">ESP8266 Smart Clock Dashboard · Powered by Changlin</footer>
 </main></div>
-<script src="../assets/ui.js"></script>
 <script>
-const P='i40/class01/clock/',OFFLINE_MS=4000;
-let limit=35,lastData=0,online=false;
-$('tG').innerHTML=gaugeHTML('tg','10 °C','60 °C');setGauge('tg',0,'#f97316','-- °C');
-const chart=lineChart('chart',[{l:'Nhiệt độ (°C)',c:'#f97316'}],{min:10,max:60,lines:[{v:limit,c:'#ef4444',t:'Ngưỡng 35 °C'}]});
-function setLimit(v){limit=v;$('limitShow').textContent=v;$('limitBig').textContent=v+' °C';$('limitRange').value=v;
-  chart.options.plugins.refLines.lines=[{v,c:'#ef4444',t:`Ngưỡng ${v} °C`}];chart.update('none')}
-function setOnline(on){if(!on&&online)addLog('Mất tín hiệu đồng hồ (quá 4 giây không có dữ liệu).');online=on;setNode(on)}
-setInterval(()=>{if(online&&Date.now()-lastData>OFFLINE_MS)setOnline(false)},1000);
-// ---- báo thức: days[0]=CN ... days[6]=T7 ----
-const DAYS=[['T2',1],['T3',2],['T4',3],['T5',4],['T6',5],['T7',6],['CN',0]];
-const slots=[1,2,3].map(()=>({t:'07:00',d:[0,0,0,0,0,0,0],e:0}));
-function renderAlarms(){$('alarms').innerHTML=slots.map((s,i)=>`<div class="alm"><input class="inp" type="time" value="${s.t}" onchange="slots[${i}].t=this.value"><div class="chips">${DAYS.map(([n,k])=>`<button class="chip ${s.d[k]?'on':''}" onclick="toggleDay(${i},${k})">${n}</button>`).join('')}</div><label class="switch" style="margin-left:auto"><input type="checkbox" ${s.e?'checked':''} onchange="slots[${i}].e=this.checked?1:0"><span class="slider"></span></label><button class="btn acc" onclick="saveAlarm(${i})">Lưu</button></div>`).join('')}
-function toggleDay(i,k){slots[i].d[k]^=1;renderAlarms()}
-renderAlarms();
-const client=mqttConnect('ChanglinClock',[P+'temp',P+'time',P+'alert',P+'ring',P+'limit',P+'screen',P+'alarm/#'],(t,m)=>{
-  if(t===P+'time'){lastData=Date.now();if(!online)setOnline(true);$('clockVal').textContent=m.slice(11);$('dateVal').textContent=m.slice(0,10)}
-  else if(t===P+'temp'){const v=parseFloat(m);if(isNaN(v))return;$('tempVal').textContent=v.toFixed(1)+' °C';
-    setGauge('tg',(v-10)/50,v>=limit?'#ef4444':'#f97316',v.toFixed(1)+' °C');pushChart(chart,[v]);addLog(`Nhiệt độ: ${v.toFixed(1)} °C`)}
-  else if(t===P+'alert'){const a=$('alertVal'),hot=m==='overheat';a.textContent=hot?'Quá nhiệt!':'Bình thường';a.className='v sm '+(hot?'bad pulse':'ok');$('alertDot').className='dot '+(hot?'off':'on')}
-  else if(t===P+'ring'){const r=m==='1';$('ringBanner').classList.toggle('show',r);if(r)addLog('⏰ Báo thức đang reo!')}
-  else if(t===P+'limit'){const v=parseFloat(m);if(!isNaN(v))setLimit(v)}
-  else if(t===P+'screen')showScreen(m);
-  else if(t.startsWith(P+'alarm/')){const i=+t.slice(-1)-1,[tm,mask,e]=m.split('|');if(i>=0&&i<3&&mask&&mask.length===7){slots[i]={t:tm,d:mask.split('').map(Number),e:+e};renderAlarms()}}
-});
-function pub(t,p,retain){if(!client.connected){addLog('Chưa kết nối MQTT để gửi lệnh!');return false}
-  client.publish(t,p,{retain:!!retain},e=>{if(!e)addLog(`Đã gửi [${p}] lên [${t}]`)});return true}
-function saveLimit(){const v=parseFloat($('limitRange').value);if(pub(P+'limit',String(v),true))setLimit(v)}
-function saveAlarm(i){const s=slots[i];if(!s.t){addLog('Hãy chọn giờ cho báo thức '+(i+1));return}pub(P+'alarm/'+(i+1),`${s.t}|${s.d.join('')}|${s.e}`,true)}
-function stopRing(){pub(P+'cmd','stop',false)}
-function showScreen(m){$('btnScrTime').className='btn'+(m==='time'?' acc':'');$('btnScrTemp').className='btn'+(m==='temp'?' acc':'')}
-function setScreen(m){if(pub(P+'cmd','screen_'+m,false))showScreen(m)}
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const P = "i40/class01/clock/";
+  const topics = [P+"temp", P+"humi", P+"time", P+"status", P+"alarm", P+"hot"];
+  let client = null, connected = false, lastSeen = 0, limit = 29.0;
+  let latestTemp = null, alarmEnabled = false;
+
+  function log(message) {
+    const box = $("logBox");
+    const row = document.createElement("div");
+    row.textContent = "[" + new Date().toLocaleTimeString() + "] " + message;
+    box.prepend(row);
+    while (box.children.length > 30) box.lastChild.remove();
+  }
+  function setConnection(ok) {
+    connected = ok;
+    $("connStatus").textContent = ok ? "MQTT 已連線" : "MQTT 未連線";
+    $("connDot").className = "dot " + (ok ? "on" : "off");
+    $("nodeStatusVal").textContent = ok ? "線上" : "離線";
+    $("nodeStatusVal").className = "v sm " + (ok ? "ok" : "bad");
+  }
+  function updateTemperature(v) {
+    latestTemp = v;
+    $("tempVal").textContent = v.toFixed(1) + " °C";
+    $("limitShow").textContent = limit.toFixed(1);
+    $("alertVal").textContent = v >= limit ? "過熱警報！" : "正常";
+    $("alertVal").className = "v sm " + (v >= limit ? "bad pulse" : "ok");
+    $("alertDot").className = "dot " + (v >= limit ? "off" : "on");
+    const pct = Math.max(0, Math.min(1, (v - 10) / 50));
+    $("tG").innerHTML = '<div class="gauge"><div class="gauge-value">' +
+      v.toFixed(1) + ' °C</div><div class="gauge-track"><span style="display:block;width:' +
+      (pct*100) + '%;height:100%;background:' + (v >= limit ? '#ef4444' : '#f97316') +
+      ';border-radius:99px"></span></div></div>';
+    if (window.tempChart) {
+      const now = new Date().toLocaleTimeString();
+      window.tempChart.data.labels.push(now);
+      window.tempChart.data.datasets[0].data.push(v);
+      if (window.tempChart.data.labels.length > 20) {
+        window.tempChart.data.labels.shift();
+        window.tempChart.data.datasets[0].data.shift();
+      }
+      window.tempChart.update("none");
+    }
+  }
+  function publish(topic, payload, retain=false) {
+    if (!client || !client.connected) {
+      log("發送失敗：MQTT 尚未連線。");
+      return false;
+    }
+    client.publish(topic, String(payload), {qos: 0, retain}, err => {
+      if (err) log("發送失敗：" + err.message);
+      else log("已發送 " + topic + " ← " + payload);
+    });
+    return true;
+  }
+  function sendCommand(command) { return publish(P+"cmd", command, false); }
+
+  // OLED 兩個按鈕必須發送韌體真正支援的「mode clock / mode env」格式。
+  window.setScreen = mode => {
+    const command = mode === "time" ? "mode clock" : "mode env";
+    if (sendCommand(command)) {
+      $("btnScrTime").className = "btn" + (mode === "time" ? " acc" : "");
+      $("btnScrTemp").className = "btn" + (mode === "temp" ? " acc" : "");
+    }
+  };
+  window.stopRing = () => sendCommand("stop");
+  window.saveLimit = () => {
+    const v = Number($("limitRange").value);
+    if (!Number.isFinite(v) || v < 20 || v > 60) return log("溫度門檻需介於 20～60°C。");
+    if (publish(P+"limit", v.toFixed(1), true)) {
+      limit = v;
+      $("limitBig").textContent = v.toFixed(1) + " °C";
+      $("limitShow").textContent = v.toFixed(1);
+      if (latestTemp !== null) updateTemperature(latestTemp);
+    }
+  };
+  window.saveAlarm = () => {
+    const time = $("alarmTime").value;
+    if (!time) return log("請先選擇鬧鐘時間。");
+    if (sendCommand("alarm " + time)) {
+      alarmEnabled = true;
+      $("alarmEnabled").checked = true;
+    }
+  };
+  window.toggleAlarm = enabled => {
+    alarmEnabled = !!enabled;
+    sendCommand(enabled ? "alarm on" : "alarm off");
+  };
+  window.testBuzzer = () => sendCommand("beep");
+
+  $("limitRange").addEventListener("input", e => {
+    $("limitBig").textContent = Number(e.target.value).toFixed(1) + " °C";
+  });
+
+  // The firmware only has ONE daily alarm (not three weekday/repeat slots).
+  $("alarms").innerHTML = `
+    <div class="alm" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <label for="alarmTime">鬧鐘時間</label>
+      <input class="inp" id="alarmTime" type="time" value="07:00">
+      <label class="switch"><input id="alarmEnabled" type="checkbox" onchange="toggleAlarm(this.checked)">
+        <span class="slider"></span></label>
+      <button class="btn acc" onclick="saveAlarm()">儲存時間</button>
+      <button class="btn" onclick="testBuzzer()">測試蜂鳴器</button>
+    </div>
+    <small>目前韌體支援單一每日鬧鐘；不支援多組鬧鐘或星期重複設定。</small>`;
+
+  $("ringBanner").classList.remove("show");
+  $("tG").innerHTML = '<div class="gauge"><div class="gauge-value">等待感測資料</div></div>';
+
+  if (window.Chart) {
+    window.tempChart = new Chart($("chart"), {
+      type: "line",
+      data: {labels: [], datasets: [{label: "溫度 (°C)", data: [], borderColor: "#f97316",
+        backgroundColor: "rgba(249,115,22,.12)", fill: true, tension: .3}]},
+      options: {responsive: true, maintainAspectRatio: false, animation: false,
+        scales: {y: {min: 10, max: 60}}}
+    });
+  }
+
+  if (!window.mqtt) {
+    setConnection(false);
+    log("找不到 MQTT.js；請確認 unpkg.com/mqtt/dist/mqtt.min.js 載入成功。");
+    return;
+  }
+  const clientId = "ChanglinClockWeb_" + Math.random().toString(16).slice(2, 10);
+  client = mqtt.connect("wss://broker.emqx.io:8084/mqtt", {
+    clientId, clean: true, connectTimeout: 10000, reconnectPeriod: 3000,
+    keepalive: 30
+  });
+  client.on("connect", () => {
+    setConnection(true);
+    client.subscribe(topics, {qos: 0}, err => {
+      if (err) log("訂閱失敗：" + err.message);
+      else log("已訂閱溫度、濕度、時間、狀態、鬧鐘與高溫警報。");
+    });
+    client.subscribe(P+"limit", {qos: 0});
+  });
+  client.on("reconnect", () => { setConnection(false); log("正在重新連線 MQTT…"); });
+  client.on("close", () => setConnection(false));
+  client.on("error", err => log("MQTT 錯誤：" + err.message));
+  client.on("message", (topic, payload) => {
+    const m = payload.toString().trim();
+    if (topic === P+"time") {
+      lastSeen = Date.now();
+      $("clockVal").textContent = m;
+      $("dateVal").textContent = "ESP8266 RTC / DS3231";
+    } else if (topic === P+"temp") {
+      const v = Number.parseFloat(m);
+      if (Number.isFinite(v)) { updateTemperature(v); log("溫度：" + v.toFixed(1) + " °C"); }
+    } else if (topic === P+"humi") {
+      const v = Number.parseFloat(m);
+      if (Number.isFinite(v)) $("humiVal") && ($("humiVal").textContent = v.toFixed(1) + " %");
+    } else if (topic === P+"hot") {
+      const hot = m === "high temperature!";
+      $("alertVal").textContent = hot ? "過熱警報！" : "正常";
+      $("alertVal").className = "v sm " + (hot ? "bad pulse" : "ok");
+      $("alertDot").className = "dot " + (hot ? "off" : "on");
+      if (hot) log("⚠ ESP8266 發出高溫警報！");
+    } else if (topic === P+"alarm") {
+      const ringing = m === "ringing";
+      $("ringBanner").classList.toggle("show", ringing);
+      if (ringing) log("鬧鐘正在響鈴！");
+      else log("鬧鐘已停止。");
+    } else if (topic === P+"status") {
+      if (m === "online") { setConnection(true); log("ESP8266 已上線。"); }
+      if (m.startsWith("limit:")) {
+        const v = Number.parseFloat(m.slice(6));
+        if (Number.isFinite(v)) {
+          limit = v; $("limitRange").value = v;
+          $("limitBig").textContent = v.toFixed(1) + " °C";
+          $("limitShow").textContent = v.toFixed(1);
+          if (latestTemp !== null) updateTemperature(latestTemp);
+        }
+      }
+      if (m === "alarm OFF") { alarmEnabled = false; $("alarmEnabled").checked = false; }
+      if (m.startsWith("alarm:") && m.endsWith(" ON")) {
+        alarmEnabled = true; $("alarmEnabled").checked = true;
+        const match = m.match(/alarm:(\d\d:\d\d)/);
+        if (match) $("alarmTime").value = match[1];
+      }
+    } else if (topic === P+"limit") {
+      const v = Number.parseFloat(m);
+      if (Number.isFinite(v)) {
+        limit = v; $("limitRange").value = v;
+        $("limitBig").textContent = v.toFixed(1) + " °C";
+        $("limitShow").textContent = v.toFixed(1);
+        if (latestTemp !== null) updateTemperature(latestTemp);
+      }
+    }
+  });
+
+  setInterval(() => {
+    if (lastSeen && Date.now() - lastSeen > 10000) {
+      $("nodeStatusVal").textContent = "設備資料逾時";
+      $("nodeStatusVal").className = "v sm bad";
+    }
+  }, 2000);
+})();
 </script></body></html>
