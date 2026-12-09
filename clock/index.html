@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đồng hồ thông minh & báo thức</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+</head>
+<body data-page="clock" data-base="../" data-icon="fa-clock" data-label="Smart Clock" data-node="Clock Node" data-qr="https://esp.nguyenlamblog.workers.dev/clock/" data-qrdesc="Mở dashboard đồng hồ trên điện thoại." style="--acc:#8b5cf6">
+<div class="shell"><aside class="side" id="side"></aside>
+<main class="main">
+<header class="hd"><div><h1>Đồng hồ thông minh</h1><p>Theo dõi giờ, nhiệt độ và cài đặt cảnh báo, báo thức từ xa qua EMQX Broker.</p></div><div class="pill"><span class="dot" id="connDot"></span><span id="connStatus">Đang kết nối...</span></div></header>
+<div class="card banner" id="ringBanner"><span><i class="fa-solid fa-bell pulse"></i> Báo thức đang reo</span><button class="btn acc" onclick="stopRing()">Tắt chuông</button></div>
+<section class="grid g4">
+<div class="card"><div class="k">Giờ trên thiết bị<i class="fa-solid fa-clock" style="color:#8b5cf6"></i></div><div class="v clk" id="clockVal">--:--:--</div><div class="s" id="dateVal">i40/class01/clock/time</div></div>
+<div class="card"><div class="k">Nhiệt độ DS3231<i class="fa-solid fa-temperature-half" style="color:#f97316"></i></div><div class="v" id="tempVal">-- °C</div><div class="s">i40/class01/clock/temp</div></div>
+<div class="card"><div class="k">Cảnh báo quá nhiệt<span class="dot" id="alertDot"></span></div><div class="v sm ok" id="alertVal" style="margin-top:14px">Bình thường</div><div class="s">Ngưỡng: <span id="limitShow">35</span> °C</div></div>
+<div class="card"><div class="k">Trạng thái node<i class="fa-solid fa-bolt pur"></i></div><div class="v sm mu" id="nodeStatusVal" style="margin-top:14px">Ngoại tuyến</div><div class="s">Trực tuyến / ngoại tuyến</div></div>
+</section>
+<section class="grid g21">
+<div class="card"><div class="ch"><div><h2>Nhiệt độ theo thời gian</h2><p>Vạch đỏ là ngưỡng cảnh báo quá nhiệt</p></div><span class="tag">Trực tiếp</span></div><div class="chart"><canvas id="chart"></canvas></div></div>
+<div class="card"><div class="ch"><div><h2>Ngưỡng quá nhiệt</h2><p>Còi kêu khi nhiệt độ đạt hoặc vượt ngưỡng</p></div><span class="big warn" id="limitBig">35 °C</span></div>
+<div id="tG"></div>
+<input type="range" id="limitRange" min="20" max="60" step="0.5" value="35" oninput="$('limitBig').textContent=this.value+' °C'">
+<div class="gl" style="margin:0 0 14px"><span>20 °C</span><span>60 °C</span></div>
+<button class="btn acc" style="width:100%" onclick="saveLimit()"><i class="fa-solid fa-floppy-disk"></i>Lưu ngưỡng</button></div>
+</section>
+<section class="card" style="margin-bottom:16px"><div class="ch"><div><h2>Báo thức</h2><p>Chọn giờ, các ngày lặp lại, bật công tắc rồi bấm Lưu. Cài đặt được lưu trên broker nên thiết bị khởi động lại vẫn nhớ.</p></div><button class="btn" onclick="stopRing()"><i class="fa-solid fa-bell-slash bad"></i>Tắt chuông</button></div><div id="alarms"></div></section>
+<section class="card"><div class="ch"><h2>Nhật ký hoạt động</h2></div><div class="log" id="logBox"><div>[Hệ thống] Sẵn sàng nhận dữ liệu đồng hồ...</div></div></section>
+<footer class="foot">ESP8266 Smart Clock Dashboard · Powered by Changlin</footer>
+</main></div>
+<script src="../assets/ui.js"></script>
+<script>
+const P='i40/class01/clock/',OFFLINE_MS=4000;
+let limit=35,lastData=0,online=false;
+$('tG').innerHTML=gaugeHTML('tg','10 °C','60 °C');setGauge('tg',0,'#f97316','-- °C');
+const chart=lineChart('chart',[{l:'Nhiệt độ (°C)',c:'#f97316'}],{min:10,max:60,lines:[{v:limit,c:'#ef4444',t:'Ngưỡng 35 °C'}]});
+function setLimit(v){limit=v;$('limitShow').textContent=v;$('limitBig').textContent=v+' °C';$('limitRange').value=v;
+  chart.options.plugins.refLines.lines=[{v,c:'#ef4444',t:`Ngưỡng ${v} °C`}];chart.update('none')}
+function setOnline(on){if(!on&&online)addLog('Mất tín hiệu đồng hồ (quá 4 giây không có dữ liệu).');online=on;setNode(on)}
+setInterval(()=>{if(online&&Date.now()-lastData>OFFLINE_MS)setOnline(false)},1000);
+// ---- báo thức: days[0]=CN ... days[6]=T7 ----
+const DAYS=[['T2',1],['T3',2],['T4',3],['T5',4],['T6',5],['T7',6],['CN',0]];
+const slots=[1,2,3].map(()=>({t:'07:00',d:[0,0,0,0,0,0,0],e:0}));
+function renderAlarms(){$('alarms').innerHTML=slots.map((s,i)=>`<div class="alm"><input class="inp" type="time" value="${s.t}" onchange="slots[${i}].t=this.value"><div class="chips">${DAYS.map(([n,k])=>`<button class="chip ${s.d[k]?'on':''}" onclick="toggleDay(${i},${k})">${n}</button>`).join('')}</div><label class="switch" style="margin-left:auto"><input type="checkbox" ${s.e?'checked':''} onchange="slots[${i}].e=this.checked?1:0"><span class="slider"></span></label><button class="btn acc" onclick="saveAlarm(${i})">Lưu</button></div>`).join('')}
+function toggleDay(i,k){slots[i].d[k]^=1;renderAlarms()}
+renderAlarms();
+const client=mqttConnect('ChanglinClock',[P+'temp',P+'time',P+'alert',P+'ring',P+'limit',P+'alarm/#'],(t,m)=>{
+  if(t===P+'time'){lastData=Date.now();if(!online)setOnline(true);$('clockVal').textContent=m.slice(11);$('dateVal').textContent=m.slice(0,10)}
+  else if(t===P+'temp'){const v=parseFloat(m);if(isNaN(v))return;$('tempVal').textContent=v.toFixed(1)+' °C';
+    setGauge('tg',(v-10)/50,v>=limit?'#ef4444':'#f97316',v.toFixed(1)+' °C');pushChart(chart,[v]);addLog(`Nhiệt độ: ${v.toFixed(1)} °C`)}
+  else if(t===P+'alert'){const a=$('alertVal'),hot=m==='overheat';a.textContent=hot?'Quá nhiệt!':'Bình thường';a.className='v sm '+(hot?'bad pulse':'ok');$('alertDot').className='dot '+(hot?'off':'on')}
+  else if(t===P+'ring'){const r=m==='1';$('ringBanner').classList.toggle('show',r);if(r)addLog('⏰ Báo thức đang reo!')}
+  else if(t===P+'limit'){const v=parseFloat(m);if(!isNaN(v))setLimit(v)}
+  else if(t.startsWith(P+'alarm/')){const i=+t.slice(-1)-1,[tm,mask,e]=m.split('|');if(i>=0&&i<3&&mask&&mask.length===7){slots[i]={t:tm,d:mask.split('').map(Number),e:+e};renderAlarms()}}
+});
+function pub(t,p,retain){if(!client.connected){addLog('Chưa kết nối MQTT để gửi lệnh!');return false}
+  client.publish(t,p,{retain:!!retain},e=>{if(!e)addLog(`Đã gửi [${p}] lên [${t}]`)});return true}
+function saveLimit(){const v=parseFloat($('limitRange').value);if(pub(P+'limit',String(v),true))setLimit(v)}
+function saveAlarm(i){const s=slots[i];if(!s.t){addLog('Hãy chọn giờ cho báo thức '+(i+1));return}pub(P+'alarm/'+(i+1),`${s.t}|${s.d.join('')}|${s.e}`,true)}
+function stopRing(){pub(P+'cmd','stop',false)}
+</script></body></html>

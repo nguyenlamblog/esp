@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const PAGES=[['home','index.html','fa-house','Trang chủ'],['temp','temp/','fa-temperature-half','Nhiệt độ & độ ẩm'],['music','musicplayer/','fa-music','Âm nhạc'],['radar','radar/','fa-satellite-dish','Radar khoảng cách'],['door','door/','fa-door-open','Cửa tự động']];
+const PAGES=[['home','index.html','fa-house','Trang chủ'],['temp','temp/','fa-temperature-half','Nhiệt độ & độ ẩm'],['clock','clock/','fa-clock','Đồng hồ & báo thức'],['music','musicplayer/','fa-music','Âm nhạc'],['radar','radar/','fa-satellite-dish','Radar khoảng cách'],['door','door/','fa-door-open','Cửa tự động']];
 (function(){
   const b=document.body.dataset,base=b.base||'',s=$('side');if(!s)return;
   s.innerHTML=`<div class="brand"><div class="ico"><i class="fa-solid ${b.icon}"></i></div><div><b>CHANGLIN</b><small>${b.label}</small></div></div>
