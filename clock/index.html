@@ -22,6 +22,8 @@
 <div class="card"><div class="k">Cảnh báo quá nhiệt<span class="dot" id="alertDot"></span></div><div class="v sm ok" id="alertVal" style="margin-top:14px">Bình thường</div><div class="s">Ngưỡng: <span id="limitShow">35</span> °C</div></div>
 <div class="card"><div class="k">Trạng thái node<i class="fa-solid fa-bolt pur"></i></div><div class="v sm mu" id="nodeStatusVal" style="margin-top:14px">Ngoại tuyến</div><div class="s">Trực tuyến / ngoại tuyến</div></div>
 </section>
+<section class="card row" style="margin-bottom:16px;flex-wrap:wrap"><div><h2>Màn hình OLED trên thiết bị</h2><small>Chọn thông tin hiển thị trên màn hình đồng hồ</small></div>
+<div style="display:flex;gap:10px"><button class="btn acc" id="btnScrTime" onclick="setScreen('time')"><i class="fa-solid fa-clock"></i>Xem giờ</button><button class="btn" id="btnScrTemp" onclick="setScreen('temp')"><i class="fa-solid fa-temperature-half"></i>Xem nhiệt độ</button></div></section>
 <section class="grid g21">
 <div class="card"><div class="ch"><div><h2>Nhiệt độ theo thời gian</h2><p>Vạch đỏ là ngưỡng cảnh báo quá nhiệt</p></div><span class="tag">Trực tiếp</span></div><div class="chart"><canvas id="chart"></canvas></div></div>
 <div class="card"><div class="ch"><div><h2>Ngưỡng quá nhiệt</h2><p>Còi kêu khi nhiệt độ đạt hoặc vượt ngưỡng</p></div><span class="big warn" id="limitBig">35 °C</span></div>
@@ -50,13 +52,14 @@ const slots=[1,2,3].map(()=>({t:'07:00',d:[0,0,0,0,0,0,0],e:0}));
 function renderAlarms(){$('alarms').innerHTML=slots.map((s,i)=>`<div class="alm"><input class="inp" type="time" value="${s.t}" onchange="slots[${i}].t=this.value"><div class="chips">${DAYS.map(([n,k])=>`<button class="chip ${s.d[k]?'on':''}" onclick="toggleDay(${i},${k})">${n}</button>`).join('')}</div><label class="switch" style="margin-left:auto"><input type="checkbox" ${s.e?'checked':''} onchange="slots[${i}].e=this.checked?1:0"><span class="slider"></span></label><button class="btn acc" onclick="saveAlarm(${i})">Lưu</button></div>`).join('')}
 function toggleDay(i,k){slots[i].d[k]^=1;renderAlarms()}
 renderAlarms();
-const client=mqttConnect('ChanglinClock',[P+'temp',P+'time',P+'alert',P+'ring',P+'limit',P+'alarm/#'],(t,m)=>{
+const client=mqttConnect('ChanglinClock',[P+'temp',P+'time',P+'alert',P+'ring',P+'limit',P+'screen',P+'alarm/#'],(t,m)=>{
   if(t===P+'time'){lastData=Date.now();if(!online)setOnline(true);$('clockVal').textContent=m.slice(11);$('dateVal').textContent=m.slice(0,10)}
   else if(t===P+'temp'){const v=parseFloat(m);if(isNaN(v))return;$('tempVal').textContent=v.toFixed(1)+' °C';
     setGauge('tg',(v-10)/50,v>=limit?'#ef4444':'#f97316',v.toFixed(1)+' °C');pushChart(chart,[v]);addLog(`Nhiệt độ: ${v.toFixed(1)} °C`)}
   else if(t===P+'alert'){const a=$('alertVal'),hot=m==='overheat';a.textContent=hot?'Quá nhiệt!':'Bình thường';a.className='v sm '+(hot?'bad pulse':'ok');$('alertDot').className='dot '+(hot?'off':'on')}
   else if(t===P+'ring'){const r=m==='1';$('ringBanner').classList.toggle('show',r);if(r)addLog('⏰ Báo thức đang reo!')}
   else if(t===P+'limit'){const v=parseFloat(m);if(!isNaN(v))setLimit(v)}
+  else if(t===P+'screen')showScreen(m);
   else if(t.startsWith(P+'alarm/')){const i=+t.slice(-1)-1,[tm,mask,e]=m.split('|');if(i>=0&&i<3&&mask&&mask.length===7){slots[i]={t:tm,d:mask.split('').map(Number),e:+e};renderAlarms()}}
 });
 function pub(t,p,retain){if(!client.connected){addLog('Chưa kết nối MQTT để gửi lệnh!');return false}
@@ -64,4 +67,6 @@ function pub(t,p,retain){if(!client.connected){addLog('Chưa kết nối MQTT đ
 function saveLimit(){const v=parseFloat($('limitRange').value);if(pub(P+'limit',String(v),true))setLimit(v)}
 function saveAlarm(i){const s=slots[i];if(!s.t){addLog('Hãy chọn giờ cho báo thức '+(i+1));return}pub(P+'alarm/'+(i+1),`${s.t}|${s.d.join('')}|${s.e}`,true)}
 function stopRing(){pub(P+'cmd','stop',false)}
+function showScreen(m){$('btnScrTime').className='btn'+(m==='time'?' acc':'');$('btnScrTemp').className='btn'+(m==='temp'?' acc':'')}
+function setScreen(m){if(pub(P+'cmd','screen_'+m,false))showScreen(m)}
 </script></body></html>
