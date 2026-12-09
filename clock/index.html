@@ -38,13 +38,17 @@
 </main></div>
 <script src="../assets/ui.js"></script>
 <script>
-const P='i40/class01/clock/',OFFLINE_MS=4000;
+const P='i40/class01/clock/',OFFLINE_MS=6000;
+// Nhận cả 2 định dạng: "HH:MM:SS" hoặc "YYYY-MM-DD HH:MM:SS"
+function showTime(m){const g=m.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);if(!g){addLog('Định dạng giờ không hợp lệ: '+m);return}
+  const pad=x=>String(x||0).padStart(2,'0');$('clockVal').textContent=`${pad(g[1])}:${g[2]}:${pad(g[3])}`;
+  const d=m.match(/(\d{4})-(\d{2})-(\d{2})/);$('dateVal').textContent=d?`${d[3]}/${d[2]}/${d[1]}`:new Date().toLocaleDateString('vi-VN')}
 let limit=35,lastData=0,online=false;
 $('tG').innerHTML=gaugeHTML('tg','10 °C','60 °C');setGauge('tg',0,'#f97316','-- °C');
 const chart=lineChart('chart',[{l:'Nhiệt độ (°C)',c:'#f97316'}],{min:10,max:60,lines:[{v:limit,c:'#ef4444',t:'Ngưỡng 35 °C'}]});
 function setLimit(v){limit=v;$('limitShow').textContent=v;$('limitBig').textContent=v+' °C';$('limitRange').value=v;
   chart.options.plugins.refLines.lines=[{v,c:'#ef4444',t:`Ngưỡng ${v} °C`}];chart.update('none')}
-function setOnline(on){if(!on&&online)addLog('Mất tín hiệu đồng hồ (quá 4 giây không có dữ liệu).');online=on;setNode(on)}
+function setOnline(on){if(!on&&online)addLog('Mất tín hiệu đồng hồ (quá 6 giây không có dữ liệu).');online=on;setNode(on)}
 setInterval(()=>{if(online&&Date.now()-lastData>OFFLINE_MS)setOnline(false)},1000);
 // ---- báo thức: days[0]=CN ... days[6]=T7 ----
 const DAYS=[['T2',1],['T3',2],['T4',3],['T5',4],['T6',5],['T7',6],['CN',0]];
@@ -53,7 +57,7 @@ function renderAlarms(){$('alarms').innerHTML=slots.map((s,i)=>`<div class="alm"
 function toggleDay(i,k){slots[i].d[k]^=1;renderAlarms()}
 renderAlarms();
 const client=mqttConnect('ChanglinClock',[P+'temp',P+'time',P+'alert',P+'ring',P+'limit',P+'screen',P+'alarm/#'],(t,m)=>{
-  if(t===P+'time'){lastData=Date.now();if(!online)setOnline(true);$('clockVal').textContent=m.slice(11);$('dateVal').textContent=m.slice(0,10)}
+  if(t===P+'time'){lastData=Date.now();if(!online)setOnline(true);showTime(m)}
   else if(t===P+'temp'){const v=parseFloat(m);if(isNaN(v))return;$('tempVal').textContent=v.toFixed(1)+' °C';
     setGauge('tg',(v-10)/50,v>=limit?'#ef4444':'#f97316',v.toFixed(1)+' °C');pushChart(chart,[v]);addLog(`Nhiệt độ: ${v.toFixed(1)} °C`)}
   else if(t===P+'alert'){const a=$('alertVal'),hot=m==='overheat';a.textContent=hot?'Quá nhiệt!':'Bình thường';a.className='v sm '+(hot?'bad pulse':'ok');$('alertDot').className='dot '+(hot?'off':'on')}
